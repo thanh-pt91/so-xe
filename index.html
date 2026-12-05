@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f4f6fb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Sổ Xe">
+  <meta name="description" content="Ghi lại và xem lại chi phí sử dụng ô tô.">
+  <link rel="manifest" href="./app.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <link rel="stylesheet" href="./style.css?v=3">
+  <script src="./app.js?v=3" defer></script>
+  <title>Sổ Xe · Chi phí ô tô</title>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="car" viewBox="0 0 24 24"><path d="M5 17v2m14-2v2M3 13l2-2 2-5h10l2 5 2 2v4H3v-4Zm2-2h14M7 14h1m8 0h1"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="15" rx="2"/><path d="M8 3v6m8-6v6M4 11h16"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+    <symbol id="chart" viewBox="0 0 24 24"><path d="M4 4v16h16M9 15v-4m5 4V7m5 8V4"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/></symbol>
+    <symbol id="receipt" viewBox="0 0 24 24"><path d="M6 3l3 2 3-2 3 2 3-2v18l-3-2-3 2-3-2-3 2V3Zm3 6h6m-6 4h6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="backup" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/></symbol>
+  </svg>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand"><span class="brand-icon"><svg aria-hidden="true"><use href="#car"/></svg></span> Sổ Xe</div>
+      <button id="backup-button" class="icon-button backup-button" aria-label="Sao lưu dữ liệu" title="Sao lưu dữ liệu"><svg aria-hidden="true"><use href="#backup"/></svg><span>Sao lưu</span></button>
+    </div>
+  </header>
+  <main>
+    <div class="page-heading">
+      <div><h1>Chi phí ô tô</h1><p>Nhật ký chi tiêu và thống kê cho chiếc xe của bạn.</p></div>
+      <button class="primary add-desktop" data-add><svg aria-hidden="true"><use href="#plus"/></svg>Thêm khoản chi</button>
+    </div>
+    <div class="report-controls">
+      <div class="period-options" role="group" aria-label="Kỳ thống kê">
+        <button data-period="week" aria-pressed="false">Tuần</button>
+        <button data-period="month" aria-pressed="true">Tháng</button>
+        <button data-period="year" aria-pressed="false">Năm</button>
+        <button data-period="lifetime" aria-pressed="false">Vòng đời</button>
+      </div>
+      <div class="period-navigation">
+        <div class="month-control" aria-label="Điều hướng kỳ thống kê">
+          <button id="previous" class="icon-button" aria-label="Kỳ trước"><svg aria-hidden="true"><use href="#left"/></svg></button>
+          <div><svg aria-hidden="true"><use href="#calendar"/></svg><span id="period-label" aria-live="polite"></span></div>
+          <button id="next" class="icon-button" aria-label="Kỳ sau"><svg aria-hidden="true"><use href="#right"/></svg></button>
+        </div>
+        <button id="today" type="button" class="today-button" hidden>Hiện tại</button>
+      </div>
+    </div>
+    <section class="summary" aria-labelledby="summary-title">
+      <div class="summary-content">
+        <h2 id="summary-title">Tổng chi trong kỳ</h2>
+        <strong id="total">0 ₫</strong>
+        <div class="summary-details"><span id="count" class="count">0 khoản chi</span><span id="comparison" class="comparison" hidden></span></div>
+      </div>
+    </section>
+    <div class="panels">
+      <section class="panel trend-panel" aria-labelledby="trend-title">
+        <div class="panel-title"><span class="panel-icon"><svg aria-hidden="true"><use href="#chart"/></svg></span><div><h2 id="trend-title">Xu hướng chi tiêu</h2><p id="trend-subtitle" class="panel-subtitle"></p></div></div>
+        <div id="trend"></div>
+      </section>
+      <section class="panel" aria-labelledby="category-title">
+        <div class="panel-title"><span class="panel-icon category-icon"><svg aria-hidden="true"><use href="#receipt"/></svg></span><div><h2 id="category-title">Chi theo nhóm</h2><p class="panel-subtitle">Tỷ trọng từng nhóm chi phí</p></div></div>
+        <div id="breakdown"></div>
+      </section>
+    </div>
+    <div class="history-wrap">
+      <section class="panel" aria-labelledby="history-title">
+        <div class="panel-title"><span class="panel-icon history-icon"><svg aria-hidden="true"><use href="#list"/></svg></span><h2 id="history-title">Lịch sử chi tiêu</h2></div>
+        <div id="history"></div>
+      </section>
+    </div>
+    <p id="storage-error" class="error" role="alert" hidden></p>
+  </main>
+  <div class="mobile-actions"><button class="primary" data-add><svg aria-hidden="true"><use href="#plus"/></svg>Thêm khoản chi</button></div>
+  <dialog id="expense-dialog" aria-labelledby="expense-title">
+    <form id="expense-form">
+      <div class="dialog-heading"><h2 id="expense-title">Thêm khoản chi</h2><button type="button" class="icon-button" data-close="expense-dialog" aria-label="Đóng"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+      <label>Số tiền (₫)<input name="amount" type="text" inputmode="numeric" maxlength="19" placeholder="Ví dụ 500.000" required></label>
+      <div class="form-columns">
+        <label>Nhóm chi phí<select name="category" required></select></label>
+        <label>Ngày chi<input name="date" type="date" required></label>
+      </div>
+      <label>Số km trên đồng hồ <span>(tùy chọn)</span><input name="odometer" type="text" inputmode="numeric" maxlength="13" placeholder="Ví dụ 32.000"></label>
+      <label>Ghi chú <span>(tùy chọn)</span><textarea name="note" rows="2" maxlength="200" placeholder="Ví dụ Đổ đầy bình"></textarea></label>
+      <p class="error" id="form-error" role="alert" hidden></p>
+      <button class="primary wide" type="submit">Lưu khoản chi</button>
+      <button class="danger wide" id="delete-button" type="button" hidden>Xóa khoản chi</button>
+    </form>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <div class="dialog-heading"><h2 id="delete-title">Xóa khoản chi?</h2><button type="button" class="icon-button" data-close="delete-dialog" aria-label="Đóng"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+    <p>Khoản chi sẽ bị xóa khỏi lịch sử.</p>
+    <button class="danger wide" id="confirm-delete" type="button">Xác nhận xóa</button>
+  </dialog>
+  <dialog id="backup-dialog" aria-labelledby="backup-title">
+    <div class="dialog-heading"><h2 id="backup-title">Sao lưu dữ liệu</h2><button type="button" class="icon-button" data-close="backup-dialog" aria-label="Đóng"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+    <p>Dữ liệu được lưu trên trình duyệt này. Tải bản sao để giữ trong ứng dụng Tệp hoặc nhập lại khi đổi thiết bị.</p>
+    <button class="primary wide" type="button" id="export">Tải bản sao</button>
+    <button class="secondary wide" type="button" id="import">Nhập bản sao</button>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
+    <p id="backup-status" role="status" hidden></p>
+  </dialog>
+</body>
+</html>
