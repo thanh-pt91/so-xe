@@ -437,6 +437,29 @@ function parseInteger(value) {
   return Number(trimmed.replace(/\./g, ""));
 }
 
+fields.amount.addEventListener("input", event => {
+  if (event.isComposing) return;
+  const input = event.currentTarget;
+  const { value, selectionStart, selectionEnd } = input;
+  const pasted = event.inputType === "insertFromPaste" || event.inputType === "insertFromDrop";
+  if (pasted ? !/^(?:\d+|\d{1,3}([., \u00a0\u202f])\d{3}(?:\1\d{3})*)$/.test(value.trim()) : !/^[\d.]*$/.test(value)) return;
+  const digits = value.replace(/\D/g, "");
+  const formatted = digits.replace(/\B(?=(?:\d{3})+(?!\d))/g, ".");
+  if (value === formatted) return;
+  input.value = formatted;
+  if (selectionStart === null || selectionEnd === null) return;
+  const movePastSeparator = event.inputType === "deleteContentForward";
+  const position = offset => {
+    const digitsBefore = value.slice(0, offset).replace(/\D/g, "").length;
+    let index = 0;
+    for (let count = 0; count < digitsBefore; index += 1) {
+      if (formatted[index] !== ".") count += 1;
+    }
+    return movePastSeparator && formatted[index] === "." ? index + 1 : index;
+  };
+  input.setSelectionRange(position(selectionStart), position(selectionEnd));
+});
+
 function createId() {
   if (crypto.randomUUID) return crypto.randomUUID();
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), number => number.toString(16).padStart(8, "0")).join("");
