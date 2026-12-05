@@ -6,12 +6,14 @@
   <meta name="theme-color" content="#f4f6fb">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Sổ Xe">
+  <meta name="google-picker-key" content="AIzaSyDzc5542-xy9GOvj__ra1LtizQECsUgYes">
   <meta name="description" content="Ghi lại và xem lại chi phí sử dụng ô tô.">
   <link rel="manifest" href="./app.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="./style.css?v=3">
-  <script src="./app.js?v=3" defer></script>
+  <link rel="stylesheet" href="./style.css?v=4">
+  <script src="./google-sheets.js?v=4" defer></script>
+  <script src="./app.js?v=4" defer></script>
   <title>Sổ Xe · Chi phí ô tô</title>
 </head>
 <body>
@@ -30,7 +32,7 @@
   <header class="site-header">
     <div class="header-inner">
       <div class="brand"><span class="brand-icon"><svg aria-hidden="true"><use href="#car"/></svg></span> Sổ Xe</div>
-      <button id="backup-button" class="icon-button backup-button" aria-label="Sao lưu dữ liệu" title="Sao lưu dữ liệu"><svg aria-hidden="true"><use href="#backup"/></svg><span>Sao lưu</span></button>
+      <button id="backup-button" class="icon-button backup-button" aria-label="Dữ liệu và sao lưu" title="Dữ liệu và sao lưu"><svg aria-hidden="true"><use href="#backup"/></svg><span>Dữ liệu</span></button>
     </div>
   </header>
   <main>
@@ -101,8 +103,12 @@
     <button class="danger wide" id="confirm-delete" type="button">Xác nhận xóa</button>
   </dialog>
   <dialog id="backup-dialog" aria-labelledby="backup-title">
-    <div class="dialog-heading"><h2 id="backup-title">Sao lưu dữ liệu</h2><button type="button" class="icon-button" data-close="backup-dialog" aria-label="Đóng"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
-    <p>Dữ liệu được lưu trên trình duyệt này. Tải bản sao để giữ trong ứng dụng Tệp hoặc nhập lại khi đổi thiết bị.</p>
+    <div class="dialog-heading"><h2 id="backup-title">Dữ liệu và sao lưu</h2><button type="button" class="icon-button" data-close="backup-dialog" aria-label="Đóng"><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+    <p id="storage-mode"></p>
+    <button class="primary wide" id="connect-sheets" type="button" hidden>Kết nối Google Sheets</button>
+    <button class="secondary wide" id="refresh-sheets" type="button" hidden>Cập nhật từ Google Sheets</button>
+    <button class="secondary wide" id="migrate-sheets" type="button" hidden>Chép khoản chi trên máy lên bảng tính</button>
+    <hr class="backup-divider">
     <button class="primary wide" type="button" id="export">Tải bản sao</button>
     <button class="secondary wide" type="button" id="import">Nhập bản sao</button>
     <input type="file" id="import-file" accept=".json,application/json" hidden>

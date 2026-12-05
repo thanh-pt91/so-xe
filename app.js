@@ -14,6 +14,8 @@ const categories = {
 };
 
 const storageKey = "so-xe.expenses.v1";
+const sheetsTargetKey = "so-xe.google-sheet.v1";
+const pickerDeveloperKey = document.querySelector('meta[name="google-picker-key"]')?.content;
 const numberFormat = new Intl.NumberFormat("vi-VN");
 const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" });
 const fullDateFormat = new Intl.DateTimeFormat("vi-VN", { day: "numeric", month: "numeric", year: "numeric" });
@@ -40,6 +42,10 @@ let expenses = [];
 let activePeriod = "month";
 let anchorDate = localDate();
 let editingId;
+let pendingNewId;
+let sheetTarget;
+let saving = false;
+let connecting = false;
 
 function localDate(date = new Date()) {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
@@ -88,6 +94,7 @@ function showStatus(id, message) {
 }
 
 function syncStorage() {
+  if (sheetTarget) return;
   try {
     expenses = loadRecords();
     storageAvailable = true;
@@ -98,7 +105,34 @@ function syncStorage() {
   }
 }
 
-function commit(change) {
+async function commit(change) {
+  if (saving) throw new Error("Sổ Xe đang lưu một thay đổi. Hãy thử lại sau.");
+  saving = true;
+  try {
+    if (sheetTarget) {
+      const snapshot = await readSheetsStorage(sheetTarget);
+      const current = snapshot.records;
+      const updated = validatedRecords(change(current, snapshot.history));
+      const currentById = new Map(current.map(record => [record.id, record]));
+      const updatedIds = new Set(updated.map(record => record.id));
+      const changes = updated.filter(record => JSON.stringify(record) !== JSON.stringify(currentById.get(record.id)))
+        .map(record => ({ record, changeId: createId() }));
+      for (const { id } of current) {
+        if (!updatedIds.has(id)) changes.push({ removedId: id, changeId: createId() });
+      }
+      await appendSheetsChanges(sheetTarget, changes);
+      expenses = updated;
+      storageAvailable = true;
+      showStatus("storage-error", "");
+      return;
+    }
+    commitLocal(change);
+  } finally {
+    saving = false;
+  }
+}
+
+function commitLocal(change) {
   const updated = change(loadRecords());
   localStorage.setItem(storageKey, JSON.stringify(updated));
   expenses = updated;
@@ -373,8 +407,14 @@ function shiftReport(amount) {
 }
 
 function openExpense(record) {
+  if (saving || connecting) return;
+  if (sheetTarget && !googleSessionActive()) {
+    get("backup-button").click();
+    return;
+  }
   form.reset();
   editingId = record?.id;
+  pendingNewId = editingId ?? createId();
   get("expense-title").textContent = record ? "Sửa khoản chi" : "Thêm khoản chi";
   get("delete-button").hidden = !record;
   showStatus("form-error", "");
@@ -402,8 +442,9 @@ function createId() {
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), number => number.toString(16).padStart(8, "0")).join("");
 }
 
-form.addEventListener("submit", event => {
+form.addEventListener("submit", async event => {
   event.preventDefault();
+  if (saving) return;
   const amount = parseInteger(fields.amount.value);
   const odometer = fields.odometer.value.trim() ? parseInteger(fields.odometer.value) : null;
   const date = fields.date.value;
@@ -422,17 +463,22 @@ form.addEventListener("submit", event => {
     fields.date.focus();
     return;
   }
-  const record = { id: editingId ?? createId(), category: fields.category.value, date, amount, odometer, note: fields.note.value.trim() };
+  const record = { id: pendingNewId, category: fields.category.value, date, amount, odometer, note: fields.note.value.trim() };
+  const saveButton = form.querySelector('[type="submit"]');
+  saveButton.disabled = true;
   try {
-    commit(current => {
-      if (!editingId) return [...current, record];
-      return current.some(item => item.id === editingId)
-        ? current.map(item => item.id === editingId ? record : item)
+    await commit((current, history) => {
+      const present = current.some(item => item.id === record.id);
+      if (!present && history?.has(record.id)) throw new Error("Khoản chi này đã được xóa. Hãy cập nhật dữ liệu.");
+      return present
+        ? current.map(item => item.id === record.id ? record : item)
         : [...current, record];
     });
-  } catch {
-    showStatus("form-error", "Không lưu được khoản chi trên trình duyệt này. Hãy thử lại.");
+  } catch (error) {
+    showStatus("form-error", sheetTarget ? cloudError(error) : "Không lưu được khoản chi trên trình duyệt này. Hãy thử lại.");
     return;
+  } finally {
+    saveButton.disabled = false;
   }
   anchorDate = date;
   render();
@@ -440,12 +486,14 @@ form.addEventListener("submit", event => {
 });
 
 get("delete-button").addEventListener("click", () => deleteDialog.showModal());
-get("confirm-delete").addEventListener("click", () => {
+get("confirm-delete").addEventListener("click", async () => {
+  if (saving) return;
+  const id = editingId;
   try {
-    commit(current => current.filter(item => item.id !== editingId));
-  } catch {
+    await commit(current => current.filter(item => item.id !== id));
+  } catch (error) {
     deleteDialog.close();
-    showStatus("form-error", "Không xóa được khoản chi. Hãy thử lại.");
+    showStatus("form-error", sheetTarget ? cloudError(error) : "Không xóa được khoản chi. Hãy thử lại.");
     return;
   }
   deleteDialog.close();
@@ -453,13 +501,118 @@ get("confirm-delete").addEventListener("click", () => {
   render();
 });
 
+function cloudError(error) {
+  return error instanceof TypeError || !error?.message
+    ? "Không kết nối được với Google Sheets. Hãy kiểm tra Internet và thử lại."
+    : error.message;
+}
+
+function updateStorageOptions() {
+  get("storage-mode").textContent = sheetTarget
+    ? (googleSessionActive() ? "Đang lưu vào Google Sheets." : "Đăng nhập Google để xem và ghi chi phí trong bảng tính.")
+    : "Dữ liệu hiện được lưu trên trình duyệt này.";
+  get("connect-sheets").hidden = !pickerDeveloperKey;
+  get("connect-sheets").textContent = sheetTarget ? "Đăng nhập lại Google" : "Kết nối Google Sheets";
+  get("refresh-sheets").hidden = !sheetTarget || !googleSessionActive();
+  let hasLocalRecords = false;
+  try { hasLocalRecords = loadRecords().length > 0; } catch { /* Cloud remains usable. */ }
+  get("migrate-sheets").hidden = !sheetTarget || !googleSessionActive() || !hasLocalRecords;
+}
+
 get("backup-button").addEventListener("click", () => {
+  updateStorageOptions();
   showStatus("backup-status", "");
   backupDialog.showModal();
+  if (pickerDeveloperKey && !googleSessionActive()) {
+    const connect = get("connect-sheets");
+    connect.disabled = true;
+    prepareGoogleSheets().catch(error => showStatus("backup-status", cloudError(error)))
+      .finally(() => { connect.disabled = false; });
+  }
 });
 
-get("export").addEventListener("click", () => {
-  syncStorage();
+get("connect-sheets").addEventListener("click", async () => {
+  if (saving || connecting || !pickerDeveloperKey) return;
+  connecting = true;
+  const connect = get("connect-sheets");
+  connect.disabled = true;
+  try {
+    const auth = authorizeGoogleSheets();
+    backupDialog.close();
+    await auth;
+    let id = sheetTarget;
+    let snapshot;
+    if (id && await isDestinationSheet(id)) {
+      try {
+        snapshot = await readSheetsStorage(id);
+      } catch (error) {
+        if (!error.reselectSheet) throw error;
+      }
+    }
+    if (!snapshot) {
+      const selected = await pickGoogleSpreadsheet(pickerDeveloperKey);
+      if (!selected) return;
+      id = selected.id;
+      if (!await isDestinationSheet(id)) throw new Error("Hãy chọn bảng Chi phí sử dụng car đã được chỉ định.");
+      await openSheetsStorage(id);
+      snapshot = await readSheetsStorage(id);
+    }
+    localStorage.setItem(sheetsTargetKey, id);
+    sheetTarget = id;
+    expenses = snapshot.records;
+    storageAvailable = true;
+    showStatus("storage-error", "");
+    render();
+    updateStorageOptions();
+    showStatus("backup-status", "Đã kết nối với Google Sheets.");
+    backupDialog.showModal();
+  } catch (error) {
+    if (!backupDialog.open) backupDialog.showModal();
+    showStatus("backup-status", cloudError(error));
+  } finally {
+    connecting = false;
+    connect.disabled = false;
+  }
+});
+
+get("refresh-sheets").addEventListener("click", async () => {
+  if (saving) return;
+  try {
+    await commit(current => current);
+    render();
+    showStatus("backup-status", "Đã cập nhật từ Google Sheets.");
+  } catch (error) {
+    updateStorageOptions();
+    showStatus("backup-status", cloudError(error));
+  }
+});
+
+get("migrate-sheets").addEventListener("click", async () => {
+  if (saving) return;
+  let migrated = 0;
+  try {
+    const records = loadRecords();
+    await commit((current, history) => {
+      const added = records.filter(record => !history.has(record.id));
+      migrated = added.length;
+      return [...current, ...added];
+    });
+    render();
+    showStatus("backup-status", migrated ? "Đã chép " + migrated + " khoản chi lên Google Sheets." : "Không có khoản chi mới cần chép.");
+  } catch (error) {
+    showStatus("backup-status", cloudError(error));
+  }
+});
+
+get("export").addEventListener("click", async () => {
+  if (saving) return;
+  try {
+    if (sheetTarget) await commit(current => current);
+    else syncStorage();
+  } catch (error) {
+    showStatus("backup-status", cloudError(error));
+    return;
+  }
   if (!storageAvailable) {
     showStatus("backup-status", "Không đọc được dữ liệu để sao lưu.");
     return;
@@ -491,13 +644,13 @@ importFile.addEventListener("change", async () => {
   }
   let addedRecords;
   try {
-    commit(current => {
-      const knownIds = new Set(current.map(item => item.id));
+    await commit((current, history) => {
+      const knownIds = history ?? new Set(current.map(item => item.id));
       addedRecords = records.filter(item => !knownIds.has(item.id));
       return [...current, ...addedRecords];
     });
-  } catch {
-    showStatus("backup-status", "Không lưu được dữ liệu nhập vào.");
+  } catch (error) {
+    showStatus("backup-status", sheetTarget ? cloudError(error) : "Không lưu được dữ liệu nhập vào.");
     return;
   }
   if (addedRecords.length) {
@@ -534,10 +687,12 @@ get("today").addEventListener("click", () => {
   render();
 });
 window.addEventListener("storage", event => {
-  if (event.key === storageKey || event.key === null) {
+  if (!sheetTarget && (event.key === storageKey || event.key === null)) {
     syncStorage();
     render();
   }
 });
+try { if (pickerDeveloperKey) sheetTarget = localStorage.getItem(sheetsTargetKey); } catch { /* Use local mode. */ }
 syncStorage();
 render();
+if (sheetTarget) showStatus("storage-error", "Mở mục Dữ liệu để đăng nhập Google và xem các khoản chi.");
